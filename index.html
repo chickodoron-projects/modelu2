@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מעבדת הלחץ - מודל ה-U ההפוך</title>
+    
+    <!-- Tailwind CSS (לעיצוב) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM (הליבה) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (כדי שהדפדפן יבין קוד React) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        /* הסתרת פס הגלילה ללשוניות */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-900">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Error Boundary ---
+        class ErrorBoundary extends React.Component {
+          constructor(props) { super(props); this.state = { hasError: false }; }
+          static getDerivedStateFromError(error) { return { hasError: true }; }
+          render() {
+            if (this.state.hasError) {
+              return (
+                <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white p-8 text-center" dir="rtl">
+                  <div className="bg-red-500/20 p-8 rounded-3xl border border-red-500">
+                    <h1 className="text-2xl font-bold mb-4 text-red-400">אופס, משהו השתבש.</h1>
+                    <button onClick={() => window.location.reload()} className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition">
+                      רענן את האפליקציה מחדש
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+            return this.props.children;
+          }
+        }
+
+        // --- Icons ---
+        const Icon = ({ name, className }) => {
+          const svgs = {
+            flame: <path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z" />,
+            wind: <path d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 13H2" />,
+            target: <React.Fragment><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></React.Fragment>,
+            brain: <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-4.04z" />,
+            check: <polyline points="20 6 9 17 4 12" />,
+            x: <React.Fragment><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></React.Fragment>,
+            home: <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+            news: <path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1m2 13a2 2 0 0 1-2-2V7m2 13a2 2 0 0 0 2-2V9.5a2.5 2.5 0 0 0-2.5-2.5H15M9 16h6M9 12h6M9 8h6" />,
+            activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
+            book: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13Z" />,
+            chart: <path d="M18 20V10M12 20V4M6 20v-6" />,
+            user: <React.Fragment><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></React.Fragment>,
+          };
+          return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className || "w-6 h-6"}>{svgs[name] || svgs.target}</svg>;
+        };
+
+        // --- Generators ---
+        const generateSwipeScenario = () => {
+          const sports = [
+            { id: "s1", name: "קופץ במוט", baseArousal: "low", trait: "דיוק וריכוז עילאי", isComplex: true },
+            { id: "s2", name: "מרים משקולות", baseArousal: "high", trait: "כוח מתפרץ מקסימלי", isComplex: false },
+            { id: "s3", name: "רכז כדורסל", baseArousal: "optimal", trait: "קבלת החלטות מהירה וקריאת מגרש", isComplex: true },
+            { id: "s4", name: "קלע למטרה", baseArousal: "low", trait: "יציבות מוחלטת ושליטה בדופק", isComplex: true },
+            { id: "s5", name: "שחקן רוגבי", baseArousal: "high", trait: "אגרסיביות, כוח ומגע פיזי", isComplex: false },
+            { id: "s6", name: "שחקן גולף", baseArousal: "low", trait: "מוטוריקה עדינה מאוד", isComplex: true },
+            { id: "s7", name: "אצן 100 מטר", baseArousal: "high", trait: "התפוצצות כוח מיידית", isComplex: false }
+          ];
+          
+          const states = [
+            { desc: "נראה רדום וחסר אנרגיה לחלוטין", current: "low" },
+            { desc: "נושם בכבדות ומאבד קשב מרוב לחץ", current: "high" },
+            { desc: "נמצא בזרימה (Zone) וממוקד לחלוטין במשימה", current: "optimal" },
+            { desc: "בוהה באוויר ומשדר אדישות למשחק", current: "low" },
+            { desc: "רועד קלות ומזיע לפני הביצוע", current: "high" }
+          ];
+          
+          const sport = sports[Math.floor(Math.random() * sports.length)];
+          const state = states[Math.floor(Math.random() * states.length)];
+          
+          let requiredAction = state.current === "optimal" ? "up" : state.current === "low" ? "right" : "left";
+          
+          const hints = {
+            right: state.current === "high" ? `השחקן כבר בעוררות יתר ומראה סימני חרדה. הוספת אגרסיביות רק תוביל לקריסה בביצוע. עדיף להרגיע.` : `זה לא הזמן להטריף.`,
+            left: state.current === "low" ? `הוא נרדם על המגרש ואין לו מספיק אנרגיה! הרפיה נוספת תגרום לו לא לתפקד כלל. חייבים להעלות עוררות.` : `הוא זקוק ליותר אנרגיה.`,
+            up: `השחקן לא נמצא באזור האופטימלי (הוא ${state.current === 'high' ? 'בלחץ יתר' : 'באדישות'}). חובה להתערב!`
+          };
+
+          let biometrics = {};
+          if (state.current === 'high') {
+             biometrics = { bpm: Math.floor(Math.random() * 30) + 160, breath: 'מהירה ורדודה', tone: 'נוקשה ומכווץ', color: 'text-red-500', bg: 'bg-red-500/20' };
+          } else if (state.current === 'low') {
+             biometrics = { bpm: Math.floor(Math.random() * 15) + 55, breath: 'איטית (פיהוקים)', tone: 'רפוי מדי', color: 'text-blue-500', bg: 'bg-blue-500/20' };
+          } else {
+             biometrics = { bpm: Math.floor(Math.random() * 20) + 100, breath: 'סדירה וקצבית', tone: 'קפיצי ומוכן', color: 'text-emerald-500', bg: 'bg-emerald-500/20' };
+          }
+
+          // יצירת מסיחים ארוכים ושקולים שמונעים ניחוש
+          let correctReason = "";
+          let wrongOptionsPool = [];
+
+          if (requiredAction === 'up') {
+             correctReason = `השחקן נמצא כרגע בנקודת האופטימום המדויקת למשימה זו. כל התערבות נוספת מצד המאמן עלולה להוציא אותו מהזרימה ולהזיק לביצוע.`;
+             wrongOptionsPool = [
+               `תמיד כדאי לתת לשחקנים להסתדר בעצמם, גם אם הם נראים חסרי אנרגיה לחלוטין, כדי שיפתחו עצמאות על המגרש וילמדו לווסת לבד.`,
+               `לפי מודל ה-U ההפוך, ככל שרמת העוררות עולה כך הביצוע משתפר בהתמדה ללא שום הגבלה, ולכן עדיף שלא להתערב כעת.`,
+               `שיחות מוטיבציה וצעקות תמיד מעלות את איכות הביצוע, אך לעיתים המאמן פשוט צריך לשמור את האנרגיות שלו להמשך המשחק.`
+             ];
+          } else if (requiredAction === 'right') {
+             correctReason = sport.isComplex 
+                ? `אמנם מדובר במשימה עדינה שדורשת אופטימום נמוך יחסית, אך השחקן כרגע אדיש לחלוטין ולכן חובה להעלות מעט עוררות לקבלת ריכוז.`
+                : `במשימות פשוטות הדורשות מאמץ גופני ניכר או כוח מתפרץ, יש צורך ברמת עוררות גבוהה כדי לגייס יחידות מוטוריות ביעילות מקסימלית.`;
+             wrongOptionsPool = [
+               `על פי חוק ירקס-דודסון, כל משימה ספורטיבית ללא יוצא מן הכלל דורשת את הרמה הגבוהה ביותר האפשרית של אדרנלין ודופק לב.`,
+               `במצבי אדישות מערכת העצבים נמצאת בעוררות יתר נסתרת, ולכן יש צורך בפעולות קיצוניות כדי לאזן את הלחץ הפנימי של הספורטאי.`,
+               `תמיד כדאי לנקוט באגרסיביות כלפי שחקנים מופנמים, שכן זו הדרך היחידה להכריח אותם לבצע פעולות מורכבות תחת לחץ תחרותי.`
+             ];
+          } else { // left
+             correctReason = sport.isComplex
+                ? `במשימה המצריכה מיקוד מוטורי עדין, עוררות יתר גורמת לרעד ולפגיעה בקשב. לכן חובה לבצע טכניקות הרפיה ולהחזירו לאופטימום.`
+                : `למרות שזו משימת כוח הדורשת אגרסיביות, השחקן חצה את האופטימום ונכנס לחרדה שמשתקת אותו, ולכן צריך להרגיע אותו מעט.`;
+             wrongOptionsPool = [
+               `רמת עוררות גבוהה תמיד פוגעת בביצוע, ללא שום קשר לשאלה האם מדובר במשימה מוטורית עדינה מאוד או במשימת כוח גסה.`,
+               `לפי המודל הפיזיולוגי, צעקות ורעש קהל תמיד מסייעים לשחקנים משום שהם מונעים מהם לחשוב על הפחד מהכישלון באופן מוחלט.`,
+               `התצורה הרשתית בגזע המוח הפסיקה לפעול לחלוטין במצב זה עקב עייפות, ולכן נדרשת פעולה חיצונית כדי להפעיל אותה מחדש.`
+             ];
+          }
+
+          // בוחרים 2 מסיחים אקראיים ארוכים
+          const shuffledWrongs = wrongOptionsPool.sort(() => 0.5 - Math.random()).slice(0, 2);
+          const whyOptions = [
+              { text: correctReason, isCorrect: true },
+              { text: shuffledWrongs[0], isCorrect: false },
+              { text: shuffledWrongs[1], isCorrect: false }
+          ].sort(() => Math.random() - 0.5);
+
+          const uniqueSignature = `${sport.id}-${state.current}-${Math.random().toString(36).substr(2, 5)}`;
+
+          return { 
+            id: Math.random(), 
+            signature: uniqueSignature, 
+            text: `ה${sport.name} שלך ${state.desc}. בתור המאמן, מה עליך לעשות?`, 
+            target: requiredAction, 
+            hints, 
+            sportName: sport.name, 
+            biometrics, 
+            whyQ: { question: "פעולה מעולה! אבל מה הנימוק המקצועי המדויק ביותר לכך?", options: whyOptions }, 
+            stateCurrent: state.current 
+          };
+        };
+
+        const generateNewsArticle = () => {
+          const leagues = ["בליגת האלופות", "בגמר ה-NBA", "בדרבי התל אביבי", "באליפות העולם באתלטיקה", "באולימפיאדה", "בטורניר ווימבלדון", "באליפות ישראל בהתעמלות", "בתחרות הרמת משקולות ארצית"];
+          const events = [
+            { title: "דרמה על המגרש: איבד שליטה לחלוטין", subject: "כוכב הקבוצה (הידוע כשחקן מופנם בדרך כלל)", incident: "ספג קריאות בוז מהקהל, החל להזיע בטירוף, התווכח עם השופט ואיבד כדורים פשוטים שמסר היישר ליריב.", type: "high_arousal" },
+            { title: "הלם באצטדיון: נרדם בשמירה", subject: "השוער הבכיר", incident: "נראה חסר מוטיבציה מתחילת המשחק. הוא פיהק מספר פעמים, הגיב באיחור ניכר לבעיטות עונשין ושידר אדישות גמורה למתרחש סביבו.", type: "low_arousal" },
+            { title: "מופע של איש אחד: תצוגת תכלית", subject: "האצן הצעיר", incident: "לקח נשימה עמוקה לפני הזינוק, ניתק את עצמו מרעשי הקהל, ובתנועות מדויקות וזורמות שבר את השיא האישי שלו ללא מאמץ נראה לעין.", type: "optimal_arousal" },
+            { title: "קריסה ברגע האמת: החץ שבר את הלב", subject: "קלע החצים המנוסה", incident: "בישורת האחרונה, כשהזהב מונח על הכף, ידו החלה לרעוד. הוא איבד את שיווי המשקל העדין והחץ סטה הרחק מהמטרה באופן חריג.", type: "high_arousal" },
+            { title: "תצוגת נפל: חוסר רצון מובהק לקרב", subject: "לוחם ה-MMA", incident: "עלה לזירה ללא האש הרגילה בעיניים. הוא נמנע ממגע, נסוג לאחור ולא יזם אף התקפה, כאילו הוא אפילו לא רוצה להיות שם.", type: "low_arousal" },
+            { title: "קור רוח מקפיא: תרגיל מושלם", subject: "המתעמלת האולימפית", incident: "למרות רעש הקהל המחריש אוזניים, היא אטמה את עצמה, שמרה על דופק יציב וביצעה את האלמנטים המורכבים על הקורה ברמת קואורדינציה פנומנלית.", type: "optimal_arousal" },
+            { title: "עומס חושי: החטיא 4 עונשין ברצף", subject: "רכז הקבוצה (שחקן צעיר וחסר ניסיון)", incident: "התקשה להתמודד עם שריקות הבוז הצורמות. הוא נשם במהירות, מיהר את תנועת הזריקה שלו ופספס את הטבעת לחלוטין פעם אחר פעם.", type: "high_arousal" },
+            { title: "חוסר המרצה עולה ביוקר", subject: "מרים המשקולות", incident: "ניגש אל המוט הכבד ללא טפיחות העידוד או צעקות המוטיבציה הרגילות. הוא משך את המשקל בחצי כוח וויתר מיד, כשהוא משדר עייפות מוזרה.", type: "low_arousal" },
+            { title: "פוקוס של אמן: מהלך מבריק בדקה ה-90", subject: "קשר הקבוצה הותיק", incident: "דווקא כשהלחץ הגיע לשיא והשחקנים הצעירים איבדו כיוון, הוא סיפק מסירת עומק חכמה ומדויקת בין שלושה שחקני הגנה שהובילה לשער הניצחון.", type: "optimal_arousal" },
+            { title: "קצר בתקשורת: טעות של טירון", subject: "שחקן הטניס", incident: "התעצבן משריקה גבולית של השופט, שבר את המחבט שלו, איבד את שלוות הנפש שכל כך חיונית בענף שלו והודח מהטורניר.", type: "high_arousal" }
+          ];
+          const league = leagues[Math.floor(Math.random() * leagues.length)];
+          const event = events[Math.floor(Math.random() * events.length)];
+          return { id: Math.random(), date: new Date().toLocaleDateString('he-IL'), league, title: event.title, content: `אתמול ${league}, התרחש אירוע חריג. ${event.subject} ${event.incident}`, type: event.type };
+        };
+
+        // ------------------------------------------------------------------
+        // --- 1. ספריית ידע המורחבת (Theory Hub) ---
+        // ------------------------------------------------------------------
+        function TheoryHub({ goHome }) {
+          const [activeTab, setActiveTab] = useState('basics');
+
+          const tabs = [
+            { id: 'basics', title: 'המודל והפיזיולוגיה', icon: 'activity' },
+            { id: 'task', title: 'סוג המשימה', icon: 'target' },
+            { id: 'experience', title: 'מיומנות וניסיון', icon: 'user' },
+            { id: 'measurement', title: 'ויסות ומדידה', icon: 'brain' }
+          ];
+
+          return (
+            <div className="min-h-screen bg-slate-50 font-sans p-4 md:p-8 text-slate-800" dir="rtl">
+              <div className="max-w-3xl mx-auto pb-12">
+                
+                {/* Header */}
+                <div className="flex justify-between items-center mb-8">
+                  <div>
+                    <h1 className="text-3xl md:text-4xl font-black text-indigo-900 mb-2">ספריית הידע</h1>
+                    <p className="text-slate-600 font-medium">הכנה לבגרות: מודל ה-U ההפוך (ירקס-דודסון)</p>
+                  </div>
+                  <button onClick={goHome} className="flex items-center text-slate-600 font-bold hover:text-indigo-600 bg-white px-5 py-3 rounded-2xl shadow-sm border border-slate-200 transition">
+                    <Icon name="home" className="w-5 h-5 ml-2"/> תפריט
+                  </button>
+                </div>
+
+                {/* גרף קבוע בעליון */}
+                <div className="bg-white rounded-3xl p-6 md:p-8 shadow-lg mb-8 border border-slate-200 relative overflow-hidden">
+                  <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <Icon name="chart" className="w-6 h-6 text-indigo-500"/>
+                    חוק ירקס-דודסון (1908)
+                  </h2>
+                  <div className="aspect-video relative w-full flex items-end">
+                    <svg viewBox="0 0 100 60" className="w-full h-full drop-shadow-sm overflow-visible">
+                       <defs>
+                         <marker id="arrowHead" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto-start-reverse">
+                           <path d="M 0 0 L 4 2 L 0 4 z" fill="#cbd5e1" />
+                         </marker>
+                       </defs>
+                       <line x1="10" y1="50" x2="95" y2="50" stroke="#cbd5e1" strokeWidth="1" markerEnd="url(#arrowHead)" />
+                       <line x1="10" y1="50" x2="10" y2="5" stroke="#cbd5e1" strokeWidth="1" markerEnd="url(#arrowHead)" />
+                       <path d="M 10,50 Q 50,-10 90,50" fill="none" stroke="#4f46e5" strokeWidth="2.5" strokeLinecap="round" />
+                       <line x1="50" y1="50" x2="50" y2="10" stroke="#10b981" strokeWidth="1.5" strokeDasharray="2" />
+                       
+                       <text x="50" y="5" fontSize="3" fill="#10b981" textAnchor="middle" fontWeight="bold">נקודת האופטימום (Zone)</text>
+                       <text x="96" y="54" fontSize="2.5" fill="#64748b" textAnchor="end">עוררות</text>
+                       <text x="6" y="6" fontSize="2.5" fill="#64748b" transform="rotate(-90 6,6)" textAnchor="end">איכות ביצוע</text>
+                       <text x="25" y="45" fontSize="2.5" fill="#ef4444" textAnchor="middle">אדישות/שעמום</text>
+                       <text x="75" y="45" fontSize="2.5" fill="#ef4444" textAnchor="middle">חרדה (הצפה)</text>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* מערכת הלשוניות */}
+                <div className="flex overflow-x-auto gap-2 mb-6 pb-2 hide-scrollbar" style={{ scrollbarWidth: 'none' }}>
+                  {tabs.map(tab => (
+                    <button 
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold whitespace-nowrap transition-all ${activeTab === tab.id ? 'bg-indigo-600 text-white shadow-md' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-100'}`}
+                    >
+                      <Icon name={tab.icon} className="w-5 h-5"/> {tab.title}
+                    </button>
+                  ))}
+                </div>
+
+                {/* תוכן הלשוניות */}
+                <div className="bg-white rounded-3xl p-6 md:p-8 shadow-lg border border-slate-200 min-h-[300px]">
+                  
+                  {activeTab === 'basics' && (
+                    <div className="space-y-6">
+                      <div className="border-r-4 border-indigo-500 pr-4">
+                        <h3 className="text-2xl font-black text-slate-800 mb-2">מהי עוררות?</h3>
+                        <p className="text-slate-600 leading-relaxed text-lg">עוררות היא סימן של הגוף לצורך בפעולה דחופה. זהו האופן בו מערכת העצבים האוטונומית שלנו מגיבה לגירויים סביבתיים (קהל, יריב) ופסיכולוגיים. היא נעה על רצף שבין שינה עמוקה להתרגשות קיצונית.</p>
+                      </div>
+                      
+                      <div className="grid md:grid-cols-2 gap-4 mt-6">
+                        <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                          <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2"><Icon name="brain" className="w-5 h-5 text-purple-500"/> התצורה הרשתית</h4>
+                          <p className="text-slate-600 text-sm leading-relaxed">המנגנון במוח (חלק מגזע המוח) שאחראי לקבוע את רמת העוררות. תפקידו לשמור על ערנות קליפת המוח ולעזור לנו להגיב ביעילות לגירויים מן הסביבה.</p>
+                        </div>
+                        <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                          <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2"><Icon name="activity" className="w-5 h-5 text-red-500"/> סימנים פיזיולוגיים</h4>
+                          <p className="text-slate-600 text-sm leading-relaxed">כשהעוררות עולה נבחין בשינויים: עלייה בדופק, זיעה, לחץ דם, רעד בשרירים, שינוי בקול ובדיבור, ועד למתן שתן/צואה במצבי קיצון.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'task' && (
+                    <div className="space-y-6">
+                      <h3 className="text-2xl font-black text-slate-800 mb-4">השפעת סוג המשימה על האופטימום</h3>
+                      <p className="text-slate-600 leading-relaxed mb-6">לא כל פעילות ספורטיבית דורשת את אותה רמת אדרנלין. נקודת האופטימום "מטיילת" על הגרף בהתאם למורכבות התנועה.</p>
+                      
+                      <div className="grid md:grid-cols-2 gap-6">
+                        
+                        {/* תיקון סדר: ימין באדום, שמאל בכחול - בהתאמה ל-RTL */}
+                        
+                        <div className="bg-red-50 p-6 rounded-2xl border border-red-200 relative overflow-hidden">
+                          <div className="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-bl-lg">צד ימין בגרף</div>
+                          <h4 className="font-bold text-red-900 text-lg mb-2 mt-2">משימות פשוטות / מוטוריקה גסה</h4>
+                          <p className="text-red-800 text-sm leading-relaxed mb-4">משימות הדורשות בעיקר מאמץ שרירי ניכר, כוח מתפרץ, או התמדה פיזית.</p>
+                          <ul className="text-sm text-red-700 font-medium space-y-1 list-disc list-inside pr-4">
+                            <li>הרמת משקולות (דד-ליפט)</li>
+                            <li>ריצת 100 מטר</li>
+                            <li>תיקול (Tackle) ברוגבי</li>
+                          </ul>
+                          <div className="mt-4 pt-3 border-t border-red-200 text-red-900 font-bold text-sm">
+                            נהנות מעוררות גבוהה כדי לגייס יחידות מוטוריות ולייצר כוח.
+                          </div>
+                        </div>
+
+                        <div className="bg-blue-50 p-6 rounded-2xl border border-blue-200 relative overflow-hidden">
+                          <div className="absolute top-0 right-0 bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-bl-lg">צד שמאל בגרף</div>
+                          <h4 className="font-bold text-blue-900 text-lg mb-2 mt-2">משימות מורכבות / מוטוריקה עדינה</h4>
+                          <p className="text-blue-800 text-sm leading-relaxed mb-4">פעולות הדורשות קואורדינציה רציפה, שיווי משקל, וקבלת החלטות מהירה.</p>
+                          <ul className="text-sm text-blue-700 font-medium space-y-1 list-disc list-inside pr-4">
+                            <li>קליעה למטרה (חץ וקשת)</li>
+                            <li>גולף (Putt)</li>
+                            <li>תרגיל קורה בהתעמלות</li>
+                          </ul>
+                          <div className="mt-4 pt-3 border-t border-blue-200 text-blue-900 font-bold text-sm">
+                            נדרשת עוררות נמוכה יחסית כדי לשמור על ריכוז ויציבות.
+                          </div>
+                        </div>
+
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'experience' && (
+                    <div className="space-y-6">
+                      <h3 className="text-2xl font-black text-slate-800 mb-2">ספורטאי מיומן לעומת מתחיל</h3>
+                      <p className="text-slate-600 leading-relaxed mb-6">ככל שאנו צוברים ניסיון ומתרגלים פעולה שוב ושוב, המוח שלנו עובר תהליך של **אוטומטיזציה**. מה שהיה מסובך למתחיל - הופך לפשוט עבור המומחה.</p>
+
+                      <div className="bg-indigo-50 p-5 rounded-2xl border border-indigo-100 mb-6">
+                        <h4 className="font-bold text-indigo-900 mb-2 flex items-center gap-2"><Icon name="user" className="w-5 h-5"/> יצירת "מרווח אופטימום"</h4>
+                        <p className="text-indigo-800 text-sm leading-relaxed">
+                          הגרף של ספורטאי מיומן נראה שונה: הוא גבוה יותר (איכות ביצוע טובה יותר), והפסגה שלו פחוסה ורחבה יותר. תרגול רב יוצר **מרווח מיטבי**, המאפשר לספורטאי לספוג סטיות קלות ברמת העוררות מבלי שאיכות הביצוע תרד.
+                        </p>
+                      </div>
+
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <div className="p-4 border-2 border-slate-100 rounded-xl">
+                          <div className="text-slate-400 font-bold text-xs uppercase mb-2 tracking-widest">השחקן המתחיל (טירון)</div>
+                          <p className="text-slate-700 text-sm">הפעולה דורשת ממנו חשיבה רבה. מבחינתו זו משימה "מורכבת". לכן, תוספת לחץ תגרום לעוררות יתר ותפגע בביצוע.</p>
+                        </div>
+                        <div className="p-4 border-2 border-emerald-100 bg-emerald-50 rounded-xl">
+                          <div className="text-emerald-600 font-bold text-xs uppercase mb-2 tracking-widest">השחקן המיומן (מומחה)</div>
+                          <p className="text-emerald-800 text-sm">התנועה שלו אוטומטית (הפכה לפשוטה עבורו). במצב כזה, עוררות גבוהה מנוכחות קהל דווקא **תתרום ותשפר** את הביצוע שלו.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'measurement' && (
+                    <div className="space-y-6">
+                      <div className="border-r-4 border-amber-500 pr-4 mb-6 bg-amber-50 p-4 rounded-l-xl">
+                        <h3 className="text-xl font-black text-amber-900 mb-2">ויסות עוררות: סיפור הקופצות במוסקבה</h3>
+                        <p className="text-amber-800 leading-relaxed text-sm">
+                          לפני תחרות גמר קפיצה לרוחק לנשים באולימפיאדת מוסקבה, הספורטאיות התחילו את החימום שלהן ב-20 דקות של **תנאי הרפיה מלאים**. מדוע? משום שגודל המעמד והלחץ כבר העלו את העוררות שלהן לרמות גבוהות מדי.
+                        </p>
+                      </div>
+
+                      <h4 className="font-bold text-slate-800 mb-4 border-b pb-2">איך מודדים עוררות במעבדה? (5 מדדים)</h4>
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                          <div className="font-bold text-red-600 text-sm mb-1">דופק (קצב לב)</div>
+                          <p className="text-xs text-slate-500">עולה משמעותית. לדוגמה: דופק של מאמנים יכול לקפוץ ל-160 רק מצפייה במשחק.</p>
+                        </div>
+                        <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                          <div className="font-bold text-blue-600 text-sm mb-1">לחץ דם סיסטולי</div>
+                          <p className="text-xs text-slate-500">יכול לטפס לכדי 200 מ"מ כספית ברגעי התרגשות עזה.</p>
+                        </div>
+                        <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                          <div className="font-bold text-amber-600 text-sm mb-1">GSR (מוליכות עור)</div>
+                          <p className="text-xs text-slate-500">הפרשת יתר של זיעה מקטינה את ההתנגדות החשמלית של העור.</p>
+                        </div>
+                        <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                          <div className="font-bold text-purple-600 text-sm mb-1">EMG (מתח שרירים)</div>
+                          <p className="text-xs text-slate-500">בודק את הפעילות החשמלית בשריר. המתח עולה כשהגוף נדרך.</p>
+                        </div>
+                        <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm col-span-2 md:col-span-1">
+                          <div className="font-bold text-indigo-600 text-sm mb-1">EEG (גלי מוח)</div>
+                          <p className="text-xs text-slate-500">בעוררות גבוהה נראה ירידה בגלי אלפא ועלייה בגלי ביתא.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // --- תפריט ראשי ---
+        // ------------------------------------------------------------------
+        function MainMenu({ setMode }) {
+          return (
+            <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans" dir="rtl">
+              <div className="w-full max-w-sm text-center">
+                <div className="mb-6 flex justify-center"><div className="p-4 bg-indigo-500/20 rounded-3xl"><Icon name="brain" className="w-16 h-16 text-indigo-400" /></div></div>
+                <h1 className="text-4xl font-black tracking-tight mb-2">מעבדת הלחץ</h1>
+                <p className="text-slate-400 mb-10">סימולטור מודל ה-U ההפוך</p>
+                
+                <div className="space-y-4">
+                  <button onClick={() => setMode('swipe')} className="w-full p-5 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl font-bold hover:scale-[1.02] transition shadow-lg flex items-center justify-between">
+                    <span className="text-lg">המאמן על הקווים</span>
+                    <span className="text-xs bg-white/20 px-2 py-1 rounded">החלקות מדדים</span>
+                  </button>
+                  
+                  <button onClick={() => setMode('news')} className="w-full p-5 bg-slate-800 border border-slate-700 rounded-2xl font-bold hover:bg-slate-700 transition flex items-center justify-between group">
+                    <span className="text-lg text-slate-200">דסק החדשות</span>
+                    <span className="text-xs bg-slate-900 px-2 py-1 rounded text-red-400 group-hover:text-red-300 flex items-center gap-1"><Icon name="news" className="w-3 h-3"/> ניתוח כתבות</span>
+                  </button>
+
+                  <button onClick={() => setMode('theory')} className="w-full p-4 bg-slate-800/50 border border-slate-800 rounded-2xl font-bold hover:bg-slate-800 transition flex items-center justify-center gap-2 text-indigo-300 mt-8">
+                    <Icon name="book" className="w-5 h-5"/> ספריית ידע לבגרות
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // --- מודול החלקות + אנליטיקה (Analytics Dashboard) ---
+        // ------------------------------------------------------------------
+        function SocraticSwipe({ goHome }) {
+          const [cards, setCards] = useState(() => {
+            const deck = []; 
+            const used = new Set();
+            let attempts = 0;
+            while(deck.length < 10 && attempts < 50) {
+              const c = generateSwipeScenario();
+              if(!used.has(c.signature)) { 
+                used.add(c.signature); 
+                deck.push(c); 
+              }
+              attempts++;
+            }
+            while(deck.length < 10) {
+              deck.push(generateSwipeScenario());
+            }
+            return deck;
+          });
+          
+          const [currentIndex, setCurrentIndex] = useState(0);
+          const [score, setScore] = useState(0);
+          
+          const [errorStats, setErrorStats] = useState({ missedHigh: 0, missedLow: 0, missedOpt: 0, totalErrors: 0 });
+          const [gameEnded, setGameEnded] = useState(false);
+
+          const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
+          const [dragStart, setDragStart] = useState(null);
+          const [socraticModal, setSocraticModal] = useState(null);
+          const [cognitiveStop, setCognitiveStop] = useState(null);
+
+          const handleStart = (clientX, clientY) => { if (!socraticModal && !cognitiveStop && !gameEnded) setDragStart({ x: clientX, y: clientY }); };
+          const handleMove = (clientX, clientY) => { if (dragStart && !socraticModal && !cognitiveStop) setDragPos({ x: clientX - dragStart.x, y: clientY - dragStart.y }); };
+          const handleEnd = () => {
+            if (!dragStart || socraticModal || cognitiveStop) return;
+            const thresholdX = 100, thresholdY = -100;
+            let direction = null;
+            if (dragPos.x > thresholdX) direction = 'right';
+            else if (dragPos.x < -thresholdX) direction = 'left';
+            else if (dragPos.y < thresholdY && Math.abs(dragPos.x) < 80) direction = 'up';
+            
+            if (direction) processSwipe(direction); else setDragPos({ x: 0, y: 0 });
+            setDragStart(null);
+          };
+
+          const processSwipe = (direction) => {
+            const currentCard = cards[currentIndex];
+            if (!currentCard) return;
+
+            const isCorrect = direction === currentCard.target;
+            
+            if (isCorrect) {
+              if (Math.random() < 0.35) {
+                setDragPos({ x: 0, y: 0 });
+                setCognitiveStop({ ...currentCard.whyQ, direction });
+                return;
+              }
+              executeCorrectSwipe(direction);
+            } else {
+              setDragPos({ x: 0, y: 0 });
+              setSocraticModal({ title: "עצור רגע מאמן...", text: currentCard.hints[direction] });
+              setScore(s => Math.max(0, s - 2));
+              
+              setErrorStats(prev => {
+                let newStats = { ...prev, totalErrors: prev.totalErrors + 1 };
+                if (currentCard.stateCurrent === 'high') newStats.missedHigh++;
+                else if (currentCard.stateCurrent === 'low') newStats.missedLow++;
+                else newStats.missedOpt++;
+                return newStats;
+              });
+            }
+          };
+
+          const executeCorrectSwipe = (direction) => {
+            setScore(s => s + 10);
+            setDragPos({ x: direction === 'right' ? 500 : direction === 'left' ? -500 : 0, y: direction === 'up' ? -500 : 0 });
+            setTimeout(() => {
+              setDragPos({ x: 0, y: 0 });
+              if (currentIndex < cards.length - 1) setCurrentIndex(prev => prev + 1); 
+              else setGameEnded(true);
+            }, 300);
+          };
+
+          const handleCognitiveAnswer = (isCorrect) => {
+            const originalDirection = cognitiveStop.direction;
+            setCognitiveStop(null);
+            if (isCorrect) {
+              setScore(s => s + 5);
+              executeCorrectSwipe(originalDirection);
+            } else {
+              setScore(s => Math.max(0, s - 5));
+              setSocraticModal({ title: "נימוק שגוי!", text: "הפעולה שבחרת הייתה נכונה, אבל ההסבר שגוי. זכור: יש להתאים את ההתערבות לדרישות הפעילות הספציפית ולאופי השחקן (פשוט מול מורכב). נסה שוב." });
+            }
+          };
+
+          const getBgColor = () => {
+            if (gameEnded) return 'bg-slate-900';
+            if (dragPos.x > 50) return 'bg-red-950'; if (dragPos.x < -50) return 'bg-blue-950'; if (dragPos.y < -50) return 'bg-emerald-950'; return 'bg-slate-900';
+          };
+
+          if (gameEnded) {
+            let feedback = "";
+            if (errorStats.totalErrors === 0) feedback = "מושלם! אתה מזהה את כל מצבי העוררות במדויק ומווסת נכון לפי סוג המשימה.";
+            else if (errorStats.missedHigh >= errorStats.missedLow && errorStats.missedHigh >= errorStats.missedOpt) 
+              feedback = "נקודה לשיפור: אתה מתקשה לזהות שחקנים שנמצאים ב'עוררות יתר' (חרדה). זכור שאדרנלין ורעש קהל לא תמיד עוזרים, במיוחד לא במשימות קואורדינציה עדינות או לשחקנים מתחילים.";
+            else if (errorStats.missedLow >= errorStats.missedHigh && errorStats.missedLow >= errorStats.missedOpt)
+              feedback = "נקודה לשיפור: יש לך נטייה לפספס שחקנים ב'תת-עוררות' (אדישות). כשחקן נרדם על המגרש במשימת כוח מתפרץ - חובה להטריף אותו כדי לגייס יחידות מוטוריות!";
+            else 
+              feedback = "המלצה: קשה לך לזהות מתי השחקן נמצא באזור הביצוע המיטבי שלו ואין צורך להתערב. זכור שיותר מדי דיבורי מוטיבציה עלולים להעביר אותו אל מעבר לאופטימום.";
+
+            return (
+              <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans" dir="rtl">
+                <div className="w-full max-w-md bg-slate-800 rounded-3xl p-8 shadow-2xl border border-slate-700">
+                  <div className="text-center mb-8">
+                    <div className="inline-flex p-4 bg-indigo-500/20 rounded-full text-indigo-400 mb-4"><Icon name="chart" className="w-12 h-12" /></div>
+                    <h2 className="text-3xl font-black mb-2">דו"ח אימון מסכם</h2>
+                    <div className="text-5xl font-black text-white">{score} <span className="text-lg text-slate-500">נק'</span></div>
+                  </div>
+
+                  <div className="bg-slate-900 p-5 rounded-2xl border border-slate-700 mb-6">
+                    <h3 className="font-bold text-slate-300 mb-3 text-sm uppercase tracking-widest border-b border-slate-700 pb-2">משוב פדגוגי אישי</h3>
+                    <p className="text-slate-300 leading-relaxed text-lg">{feedback}</p>
+                  </div>
+
+                  <button onClick={goHome} className="w-full py-4 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition flex items-center justify-center gap-2">
+                    <Icon name="home" /> חזור לתפריט הראשי
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          const currentCard = cards[currentIndex];
+          if (!currentCard) return null;
+
+          return (
+            <div className={`min-h-screen ${getBgColor()} transition-colors duration-300 flex flex-col font-sans overflow-hidden select-none`} dir="rtl" onMouseUp={handleEnd} onMouseLeave={handleEnd} onTouchEnd={handleEnd}>
+              <div className="p-4 flex justify-between items-center text-white border-b border-white/10 z-10 relative">
+                <button onClick={goHome} className="p-2 bg-white/10 rounded-full hover:bg-white/20 transition"><Icon name="home" className="w-5 h-5"/></button>
+                <span className="font-bold text-lg">ניקוד: {score}</span>
+                <span className="text-sm bg-white/10 px-3 py-1 rounded-full">אירוע {currentIndex + 1}/10</span>
+              </div>
+              
+              <div className="flex-1 flex items-center justify-center relative p-6">
+                <div className={`absolute right-4 text-red-500 font-bold flex flex-col items-center transition-opacity duration-300 ${dragPos.x > 50 ? 'opacity-100' : 'opacity-0'}`}><div className="p-4 bg-red-500/20 rounded-full mb-2"><Icon name="flame" className="w-8 h-8"/></div>העלה עוררות</div>
+                <div className={`absolute left-4 text-blue-500 font-bold flex flex-col items-center transition-opacity duration-300 ${dragPos.x < -50 ? 'opacity-100' : 'opacity-0'}`}><div className="p-4 bg-blue-500/20 rounded-full mb-2"><Icon name="wind" className="w-8 h-8"/></div>הורד עוררות</div>
+                <div className={`absolute top-10 text-emerald-500 font-bold flex flex-col items-center transition-opacity duration-300 ${dragPos.y < -50 ? 'opacity-100' : 'opacity-0'}`}><div className="p-4 bg-emerald-500/20 rounded-full mb-2"><Icon name="target" className="w-8 h-8"/></div>Zone (שמור)</div>
+                
+                <div 
+                  style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px) rotate(${dragPos.x * 0.04}deg)`, touchAction: 'none' }} 
+                  className="w-full max-w-sm aspect-[3.5/5] bg-white rounded-3xl shadow-2xl p-6 flex flex-col border border-slate-200 cursor-grab z-20 transition-transform relative overflow-hidden" 
+                  onMouseDown={(e) => handleStart(e.clientX, e.clientY)} 
+                  onMouseMove={(e) => handleMove(e.clientX, e.clientY)} 
+                  onTouchStart={(e) => handleStart(e.touches[0].clientX, e.touches[0].clientY)} 
+                  onTouchMove={(e) => handleMove(e.touches[0].clientX, e.touches[0].clientY)}
+                >
+                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center p-6 opacity-10 z-0">
+                    <svg viewBox="0 0 100 100" className="w-full h-full text-slate-800" preserveAspectRatio="none">
+                       <path d="M 5,95 Q 50,5 95,95" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+                       <line x1="50" y1="15" x2="50" y2="95" stroke="currentColor" strokeWidth="2" strokeDasharray="4" opacity="0.6" />
+                       <line x1="5" y1="95" x2="95" y2="95" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                       <text x="50" y="10" fontSize="6" fill="currentColor" textAnchor="middle" fontWeight="bold">ZONE</text>
+                    </svg>
+                  </div>
+
+                  <div className="relative z-10 flex flex-col h-full pointer-events-none">
+                    <div className="flex justify-between items-center mb-4">
+                      <div className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full uppercase tracking-widest">
+                        אירוע: {currentCard.sportName}
+                      </div>
+                    </div>
+                    
+                    <div className={`bg-slate-900 text-slate-300 p-4 rounded-2xl mb-4 font-mono text-sm border-2 border-slate-800 shadow-inner ${currentCard.biometrics.bg} transition-colors`}>
+                       <div className="flex justify-between items-center mb-2 border-b border-slate-700 pb-2">
+                          <span className="text-xs text-slate-400 uppercase tracking-widest font-sans">LIVE BIOMETRICS</span>
+                          <Icon name="activity" className={`w-4 h-4 animate-pulse ${currentCard.biometrics.color}`} />
+                       </div>
+                       <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <span className="text-[10px] text-slate-500 block mb-1">דופק (BPM)</span>
+                            <span className={`text-xl font-bold ${currentCard.biometrics.color}`}>{currentCard.biometrics.bpm}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-500 block mb-1">מצב נשימה</span>
+                            <span className="text-slate-200">{currentCard.biometrics.breath}</span>
+                          </div>
+                       </div>
+                    </div>
+
+                    <h2 className="text-xl font-black text-slate-800 leading-snug mb-4 bg-white/60 p-2 rounded-lg">{currentCard.text}</h2>
+                    
+                    <div className="mt-auto pt-4 border-t border-slate-200 flex justify-between items-center text-slate-500 text-xs font-bold bg-white/90 p-2 rounded-lg backdrop-blur-md">
+                      <span>אגרסיביות →</span>
+                      <span>שימור ↑</span>
+                      <span>← הרפיה</span>
+                    </div>
+                  </div>
+
+                    {cognitiveStop && (
+                       <div className="absolute inset-0 bg-slate-900/95 z-40 rounded-3xl p-6 flex flex-col justify-center pointer-events-auto">
+                         <div className="text-emerald-400 flex justify-center mb-4"><Icon name="check" className="w-12 h-12" /></div>
+                         <h4 className="text-xl font-bold text-white mb-6 text-center">{cognitiveStop.question}</h4>
+                         <div className="space-y-3">
+                           {cognitiveStop.options.map((opt, i) => (
+                             <button key={i} onClick={(e) => { e.stopPropagation(); handleCognitiveAnswer(opt.isCorrect); }} className="w-full text-right p-4 bg-slate-800 hover:bg-slate-700 text-white rounded-xl border border-slate-600 transition active:scale-95 leading-relaxed text-sm">
+                               {opt.text}
+                             </button>
+                           ))}
+                         </div>
+                       </div>
+                    )}
+                </div>
+
+                {socraticModal && (
+                  <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-md p-6">
+                    <div className="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl border-t-8 border-amber-500">
+                      <div className="flex items-center gap-3 mb-4 text-amber-600"><Icon name="brain" className="w-8 h-8" /><h3 className="text-2xl font-black">{socraticModal.title}</h3></div>
+                      <p className="text-slate-700 text-lg leading-relaxed mb-8 bg-amber-50 p-4 rounded-xl border border-amber-100">{socraticModal.text}</p>
+                      <button onClick={() => setSocraticModal(null)} className="w-full py-4 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition active:scale-95">הבנתי, תן לי לנסות שוב</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // --- מודול דסק החדשות (ניתוח חופשי) ---
+        // ------------------------------------------------------------------
+        function NewsAnalysis({ goHome }) {
+          const [text, setText] = useState("");
+          const [result, setResult] = useState(null);
+          const [news, setNews] = useState(generateNewsArticle());
+
+          const getNewArticle = () => {
+            setNews(generateNewsArticle());
+            setText("");
+            setResult(null);
+          };
+
+          const checkOpenAnswer = (answerText, newsType) => {
+            let score = 0; let strengths = []; let missing = [];
+
+            if (/עוררות|arousal/i.test(answerText)) { score += 20; strengths.push("שימוש מצוין במונח 'עוררות'."); }
+            else { missing.push("חסר שימוש במונח 'עוררות'. נסה להימנע ממילים כמו 'לחץ' בלבד."); }
+
+            if (/אופטימום|זרימה|zone/i.test(answerText)) { score += 20; strengths.push("התייחסת לנקודת האופטימום / U הפוך."); }
+            else { missing.push("הסבר היכן השחקן נמצא ביחס לנקודת ה'אופטימום'."); }
+
+            if (/תצורה רשתית|גזע המוח/i.test(answerText)) { score += 20; strengths.push("בונוס: קישרת נכון למנגנון הפיזיולוגי במוח."); }
+
+            if (newsType === "high_arousal") {
+              if (/הצפה|עוררות יתר|גבוהה מדי/i.test(answerText)) { score += 20; strengths.push("זיהית שמדובר בעוררות יתר / הצפה."); }
+              else { missing.push("מה מצבו הנוכחי של השחקן? האם הוא בעוררות יתר?"); }
+              
+              if (/הרפיה|נשימות|דמיון|ויסות|הורדת/i.test(answerText)) { score += 20; strengths.push("הצעת התערבות נכונה - פעולות הרפיה."); }
+              else { missing.push("חסרה הצעת התערבות. כיצד המאמן צריך לפעול כדי לעזור לו?"); }
+            } 
+            else if (newsType === "low_arousal") {
+              if (/תת עוררות|נמוכה מדי|אדישות|חוסר/i.test(answerText)) { score += 20; strengths.push("זיהית תת עוררות ואדישות."); }
+              else { missing.push("אבחן במדויק את המצב - חסרה אנרגיה, מדובר בתת-עוררות."); }
+
+              if (/המרצה|העלאת|מוטיבציה|חימום|אגרסיביות/i.test(answerText)) { score += 20; strengths.push("הצעת התערבות מעולה - העלאת עוררות."); }
+              else { missing.push("איך מאמן צריך להגיב כשהשחקן אדיש?"); }
+            }
+            else {
+              score = 100; strengths.push("ניתוח של מצב זרימה אופטימלי.");
+            }
+
+            return { score: Math.min(score, 100), feedback: strengths.length > 0 ? strengths.join(" ") : "התשובה לא מכילה מושגים מספר הלימוד.", improve: missing.slice(0, 2).join(" | ") };
+          };
+
+          const handleSubmit = () => { if(text.length < 10) return; setResult(checkOpenAnswer(text, news.type)); };
+
+          return (
+            <div className="min-h-screen bg-slate-100 flex flex-col font-sans p-4 md:p-6" dir="rtl">
+              <div className="max-w-2xl w-full mx-auto">
+                <div className="flex justify-between items-center mb-6">
+                  <button onClick={goHome} className="flex items-center text-slate-500 font-bold hover:text-slate-800 transition bg-white px-4 py-2 rounded-full shadow-sm"><Icon name="home" className="w-4 h-4 ml-2"/> תפריט</button>
+                  <div className="flex items-center gap-2 text-red-600 font-black tracking-widest"><div className="w-3 h-3 bg-red-600 rounded-full animate-pulse"></div> LIVE NEWS</div>
+                </div>
+                
+                <div className="bg-white rounded-3xl overflow-hidden shadow-lg border border-slate-200 mb-6">
+                  <div className="bg-red-600 text-white p-4">
+                    <div className="text-xs font-bold opacity-80 mb-1">{news.date} | מדור ספורט</div>
+                    <h2 className="text-2xl md:text-3xl font-black leading-tight">{news.title}</h2>
+                  </div>
+                  <div className="p-6">
+                    <p className="text-lg text-slate-800 leading-relaxed font-serif bg-slate-50 p-4 border-r-4 border-slate-300">
+                      <strong className="text-slate-900">{news.league}: </strong>{news.content}
+                    </p>
+                  </div>
+                </div>
+
+                {!result ? (
+                  <div className="space-y-4">
+                    <div className="bg-blue-50 text-blue-800 p-4 rounded-xl text-sm font-bold flex gap-2 items-start border border-blue-100">
+                      <Icon name="brain" className="w-5 h-5 shrink-0"/>
+                      משימת הניתוח: הסבר מה קורה לשחקן (השתמש במונחי "מודל ה-U"), והצע כיצד המאמן צריך להגיב.
+                    </div>
+                    <textarea 
+                      className="w-full h-40 p-5 rounded-2xl border-2 border-slate-200 focus:border-red-500 focus:ring-4 focus:ring-red-500/20 transition resize-none text-slate-700 text-lg shadow-inner"
+                      placeholder="הכנס את ניתוח הכתבה כאן..."
+                      value={text} onChange={(e) => setText(e.target.value)}
+                    />
+                    <div className="flex gap-4">
+                      <button onClick={getNewArticle} className="flex-1 py-4 bg-slate-200 text-slate-700 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-300 transition">
+                        <Icon name="refresh" className="w-5 h-5"/> החלף כתבה
+                      </button>
+                      <button onClick={handleSubmit} className="flex-[2] py-4 bg-red-600 text-white rounded-2xl font-bold text-lg hover:bg-red-700 transition shadow-lg shadow-red-600/30">
+                        שלח לפרשנות
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-white p-8 rounded-3xl shadow-xl border-t-8 border-emerald-500">
+                    <div className="text-center mb-6">
+                      <div className="text-6xl font-black text-emerald-500 mb-2">{result.score}</div>
+                      <div className="text-sm font-bold text-slate-400 uppercase tracking-widest bg-slate-100 inline-block px-3 py-1 rounded-full">ציון בודק אוטומטי</div>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="bg-emerald-50 border border-emerald-100 text-emerald-900 p-5 rounded-2xl">
+                        <strong className="block mb-2 text-emerald-700">מה עבד טוב:</strong>{result.feedback}
+                      </div>
+                      {result.score < 100 && (
+                        <div className="bg-amber-50 border border-amber-100 text-amber-900 p-5 rounded-2xl">
+                          <strong className="block mb-2 text-amber-700">איך לשפר את הניתוח:</strong>{result.improve}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex gap-4 mt-8">
+                      <button onClick={() => {setText(""); setResult(null);}} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition">תקן תשובה</button>
+                      <button onClick={getNewArticle} className="flex-1 py-4 bg-slate-900 text-white rounded-2xl font-bold hover:bg-slate-800 transition shadow-lg">כתבה חדשה</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        function App() {
+          const [mode, setMode] = useState('menu');
+          return (
+            <ErrorBoundary>
+              {mode === 'menu' && <MainMenu setMode={setMode} />}
+              {mode === 'swipe' && <SocraticSwipe goHome={() => setMode('menu')} />}
+              {mode === 'news' && <NewsAnalysis goHome={() => setMode('menu')} />}
+              {mode === 'theory' && <TheoryHub goHome={() => setMode('menu')} />}
+            </ErrorBoundary>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
